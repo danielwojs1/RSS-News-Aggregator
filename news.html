@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>RSS Aggregator</title>
+</head>
+<body>
+<button id="clearHistory">Clear read history</button>
+<p id="counter"></p>
+<div id="feed"></div>
+<script>
+// List of RSS feeds
+const feeds = [
+  "https://www.nasa.gov/news-release/feed/",
+  "https://lorem-rss.herokuapp.com/feed"
+];
+
+// Helper: load one feed via rss2json API
+async function loadFeed(url) {
+  const apiUrl = "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(url);
+  const res = await fetch(apiUrl);
+  if (!res.ok) throw new Error("Failed to load feed: " + url);
+  return res.json();
+}
+
+async function loadAllFeeds() {
+  let allItems = [];
+  for (const f of feeds) {
+    try {
+      const data = await loadFeed(f);
+      data.items.forEach(item => {
+        allItems.push({
+          title: item.title,
+          link: item.link,
+          desc: item.description,
+          date: new Date(item.pubDate),
+          author: item.author || "",
+          image: item.enclosure ? item.enclosure.link : "",
+          source: data.feed.title // Name of the feed source
+        });
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  // Sort by date descending
+  allItems.sort((a, b) => b.date - a.date);
+
+  // Render
+  const container = document.getElementById("feed");
+  container.innerHTML = ""; // clear before rendering
+  const readArticles = JSON.parse(localStorage.getItem("readArticles") || "[]");
+
+  // Counter
+  const totalCount = allItems.length;
+  const readCount = allItems.filter(it => readArticles.includes(it.link)).length;
+  document.getElementById("counter").textContent =
+    "Articles: " + totalCount + " | Read: " + readCount;
+
+  allItems.forEach(it => {
+    const article = document.createElement("article");
+
+    // Title with click handler
+    const h3 = document.createElement("h3");
+    const a = document.createElement("a");
+    a.href = "#";
+    a.textContent = it.title;
+
+    // Mark as read if already clicked
+    if (readArticles.includes(it.link)) {
+      a.textContent = "★ " + it.title;
+      a.style.color = "gray";
+    }
+
+    a.onclick = () => {
+      window.open(
+        it.link,
+        "_blank",
+        "width=800,height=600,menubar=no,toolbar=no,location=no,status=no,scrollbars=yes,resizable=yes"
+      );
+      // Set as read
+      if (!readArticles.includes(it.link)) {
+        readArticles.push(it.link);
+        localStorage.setItem("readArticles", JSON.stringify(readArticles));
+      }
+      a.textContent = "★ " + it.title;
+      a.style.color = "gray";
+
+      // Counter update
+      const readCountNow = allItems.filter(x => readArticles.includes(x.link)).length;
+      document.getElementById("counter").textContent =
+        "Articles: " + totalCount + " | Read: " + readCountNow;
+
+      return false;
+    };
+
+    h3.appendChild(a);
+    article.appendChild(h3);
+
+    // Image
+    if (it.image) {
+      const img = document.createElement("img");
+      img.src = it.image;
+      img.alt = "image";
+      img.style.maxWidth = "250px";
+      article.appendChild(img);
+    }
+
+    // Description
+    const pDesc = document.createElement("p");
+    pDesc.textContent = it.desc.replace(/<[^>]+>/g, "");
+    article.appendChild(pDesc);
+
+    // Author + Source
+    let metaText = "";
+    if (it.author) metaText += "Author: " + it.author;
+    if (it.source) {
+      if (metaText) metaText += " | ";
+      metaText += "Source: " + it.source;
+    }
+    if (metaText) {
+      const pMeta = document.createElement("p");
+      pMeta.innerHTML = "<em>" + metaText + "</em>";
+      article.appendChild(pMeta);
+    }
+
+    // Separator
+    const hr = document.createElement("hr");
+    article.appendChild(hr);
+
+    container.appendChild(article);
+  });
+}
+
+// Clear history button
+document.getElementById("clearHistory").onclick = () => {
+  localStorage.removeItem("readArticles");
+  loadAllFeeds(); // reload feed to remove read marks
+};
+
+// Run
+loadAllFeeds();
+</script>
+    </div>
+</html>
+
+
